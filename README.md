@@ -1,9 +1,14 @@
 # Mala GPS — Home Assistant integration
 
+[![HACS Custom](https://img.shields.io/badge/HACS-Custom-41BDF5.svg)](https://hacs.xyz/docs/faq/custom_repositories)
+[![GitHub release](https://img.shields.io/github/v/release/AverageJoe89/ha-mala-gps?display_name=tag)](https://github.com/AverageJoe89/ha-mala-gps/releases)
+[![Validate](https://github.com/AverageJoe89/ha-mala-gps/actions/workflows/validate.yml/badge.svg)](https://github.com/AverageJoe89/ha-mala-gps/actions/workflows/validate.yml)
+[![License: MIT](https://img.shields.io/github/license/AverageJoe89/ha-mala-gps)](LICENSE)
+
 Unofficial Home Assistant integration for **Mala GPS** trackers (made by NAM
 system a.s., Czechia). It signs in to NAM's ONI cloud with your Mala account and
-exposes each tracker as a `device_tracker` on the map, plus speed and last-fix
-sensors.
+exposes each tracker as a `device_tracker` on the map, plus battery, speed and
+other sensors.
 
 > ⚠️ **Unofficial.** It uses the same private cloud API as the Mala mobile app.
 > There is no public/supported API, so NAM could change or block it at any time.
@@ -17,6 +22,12 @@ For every tracker on the account:
   `last_fix` attributes.
 - **Speed** sensor (km/h, assumed — see notes).
 - **Last fix** sensor (timestamp of the most recent position).
+- **Battery** sensor (percent) and **Battery state** (HIGH / MEDIUM / LOW).
+- **Temperature** sensor (°C).
+- **Last contact** sensor (timestamp the tracker last reached the server).
+- **Charging** binary sensor (on while the tracker is on its charger).
+- **Low power** binary sensor (on while the tracker is in power-saving mode —
+  this is a mode, not a low-charge warning; use the Battery percent for that).
 
 ## Logo
 
@@ -61,13 +72,13 @@ Polling faster than the tracker reports will not produce fresher positions.
 
 ## Notes / limitations
 
-- **Battery level is not available over REST.** The device's live telemetry
-  (`NCLPOWER_BATTCHARGE`, `NCLPOWER_BATTSTATE`, …) is pushed only over a
-  STOMP-over-SockJS WebSocket (`nam-events.nam.cz/oni-events-server`). No REST
-  endpoint returns a battery snapshot (`/mala/.../unit` 404s; command history
-  only holds stale config). Adding battery therefore requires a persistent
-  STOMP/SockJS client in the integration — a separate, larger piece of work that
-  also needs the live subscription handshake to be captured from the app.
+- **Battery/charging/temperature** come from the device's live telemetry, which
+  is pushed only over a STOMP-over-SockJS WebSocket
+  (`nam-events.nam.cz/oni-events-server`), not any REST endpoint. Each poll the
+  integration registers an event topic, opens the socket, subscribes and
+  "unpauses" it to receive one state snapshot. These values update when the
+  tracker reports (promptly on a charge-state change; otherwise on its periodic
+  schedule), so they can lag the battery's true level between reports.
 - The **speed** unit is assumed to be km/h; adjust if NAM's values suggest
   otherwise.
 - The position endpoint rejects ranges spanning more than two calendar dates;
@@ -82,5 +93,10 @@ Polling faster than the tracker reports will not produce fresher positions.
 - Devices: `GET /rest/mala/v1.0/summary` → `assets[].idObj`.
 - Positions: `GET /rest/locs/v1.0/list?id=<idObj>&timefrom=<ISO-Z>&timeto=<ISO-Z>`
   → `{ "<idObj>": { "<timestamp>": { "la": lat, "lo": lon, "sp": speed, "dt": time } } }`.
+- Live telemetry (battery/charger/temperature) on `nam-events.nam.cz/oni-events-server`:
+  `POST /rest/oni-events-server/v1.0/topic/register/idAccountOfOwner/<pkUser>` → `{topicId}`;
+  SockJS WebSocket at `/events/<server>/<session>/websocket`; STOMP `SUBSCRIBE /topic/<topicId>`;
+  `POST /rest/oni-events-server/v1.0/topic/unpause/<topicId>`; the pushed message is
+  `{ "<idObj>": [ { "name": "NCLPOWER_BATTCHARGE", "value": 90 }, … ] }`.
 
 All credentials/secrets here come from the public Android app.

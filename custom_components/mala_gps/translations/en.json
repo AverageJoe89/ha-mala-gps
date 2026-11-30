@@ -35,7 +35,13 @@
   "entity": {
     "sensor": {
       "speed": { "name": "Speed" },
-      "last_fix": { "name": "Last fix" }
+      "last_fix": { "name": "Last fix" },
+      "battery_state": { "name": "Battery state" },
+      "last_contact": { "name": "Last contact" }
+    },
+    "binary_sensor": {
+      "charging": { "name": "Charging" },
+      "low_power": { "name": "Low power" }
     }
   }
 }

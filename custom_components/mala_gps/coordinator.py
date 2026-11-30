@@ -42,11 +42,22 @@ class MalaCoordinator(DataUpdateCoordinator[dict[int, dict[str, Any]]]):
 
     async def _async_update_data(self) -> dict[int, dict[str, Any]]:
         try:
-            assets = await self.client.async_get_assets()
+            summary = await self.client.async_get_summary()
         except MalaAuthError as err:
             raise UpdateFailed(f"authentication failed: {err}") from err
         except MalaApiError as err:
             raise UpdateFailed(str(err)) from err
+        assets = summary.get("assets", [])
+        id_account = summary.get("pkUser")
+
+        # Live telemetry (battery/charger/temperature) over the event socket.
+        # Best-effort: a failure here must not break position updates.
+        states: dict[str, dict[str, Any]] = {}
+        if id_account is not None:
+            try:
+                states = await self.client.async_get_device_state(id_account)
+            except MalaApiError as err:
+                _LOGGER.debug("Mala GPS: device-state fetch failed: %s", err)
 
         result: dict[int, dict[str, Any]] = {}
         for asset in assets:
@@ -88,7 +99,11 @@ class MalaCoordinator(DataUpdateCoordinator[dict[int, dict[str, Any]]]):
                 else:
                     self._warned_empty.discard(id_obj)
                     _LOGGER.debug("Mala GPS: latest position for %s at %s", id_obj, position.get("dt"))
-            result[id_obj] = {"asset": asset, "position": position}
+            state = states.get(str(id_obj))
+            if state is None and self.data.get(id_obj):
+                # keep last known telemetry if this poll didn't include it
+                state = self.data[id_obj].get("state")
+            result[id_obj] = {"asset": asset, "position": position, "state": state}
         return result
 
     async def _async_seed_position(self, id_obj: int) -> dict[str, Any] | None:

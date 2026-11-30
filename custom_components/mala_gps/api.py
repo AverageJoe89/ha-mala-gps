@@ -1,8 +1,12 @@
 """Thin async client for the NAM system / Mala GPS cloud API."""
 from __future__ import annotations
 
+import asyncio
 import base64
+import json
 import logging
+import random
+import string
 import time
 from datetime import datetime, timedelta, timezone
 from typing import Any
@@ -12,11 +16,16 @@ import aiohttp
 from .const import (
     CLIENT_ID,
     CLIENT_SECRET,
+    EVENTS_REGISTER,
+    EVENTS_UNPAUSE,
+    EVENTS_WS,
     LOCS_URL,
     SUMMARY_URL,
     TOKEN_URL,
     USER_AGENT,
 )
+
+_NUL = "\x00"
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -124,10 +133,113 @@ class MalaApiClient:
         except aiohttp.ClientError as err:
             raise MalaApiError(f"GET {url} failed: {err}") from err
 
+    async def async_get_summary(self) -> dict[str, Any]:
+        """Return the raw account summary (assets, pkUser, owner, ...)."""
+        data = await self._get(SUMMARY_URL)
+        return data if isinstance(data, dict) else {}
+
     async def async_get_assets(self) -> list[dict[str, Any]]:
         """Return the list of trackers (assets) on the account."""
-        data = await self._get(SUMMARY_URL)
-        return data.get("assets", []) if isinstance(data, dict) else []
+        data = await self.async_get_summary()
+        return data.get("assets", [])
+
+    # -- live telemetry over STOMP/SockJS ----------------------------------
+
+    @staticmethod
+    def _stomp(cmd: str, headers: dict[str, str], body: str = "") -> str:
+        h = "".join(f"{k}:{v}\n" for k, v in headers.items())
+        return f"{cmd}\n{h}\n{body}{_NUL}"
+
+    async def async_get_device_state(
+        self, id_account: int, timeout: float = 25
+    ) -> dict[str, dict[str, Any]]:
+        """Return {idObj(str): {fieldName: value}} of live device telemetry.
+
+        Registers an event topic for the account, opens the SockJS WebSocket,
+        STOMP-subscribes to it, triggers the push, reads one state message and
+        closes. Raises MalaApiError on transport failure.
+        """
+        token = await self._ensure_token()
+        hdr = {
+            "Authorization": f"Bearer {token}",
+            "Content-Type": "application/json",
+            "User-Agent": USER_AGENT,
+        }
+        # 1) register a topic for this account
+        try:
+            async with self._session.post(
+                EVENTS_REGISTER.format(account=id_account), headers=hdr, data=b""
+            ) as resp:
+                if resp.status != 200:
+                    raise MalaApiError(f"topic register HTTP {resp.status}")
+                topic_id = (await resp.json())["topicId"]
+        except (aiohttp.ClientError, KeyError, ValueError) as err:
+            raise MalaApiError(f"topic register failed: {err}") from err
+
+        server = str(random.randint(100, 999))
+        session = "".join(random.choices(string.ascii_lowercase + string.digits, k=8))
+        ws_url = f"{EVENTS_WS}/{server}/{session}/websocket"
+        result: dict[str, dict[str, Any]] = {}
+
+        try:
+            async with asyncio.timeout(timeout):
+                async with self._session.ws_connect(
+                    ws_url, headers={"Authorization": f"Bearer {token}"}
+                ) as ws:
+                    async for msg in ws:
+                        if msg.type is not aiohttp.WSMsgType.TEXT or not msg.data:
+                            continue
+                        d = msg.data
+                        if d == "o":
+                            await ws.send_str(json.dumps([self._stomp(
+                                "CONNECT",
+                                {"accept-version": "1.0,1.1,1.2", "heart-beat": "5000,5000"},
+                            )]))
+                        elif d == "h":
+                            continue
+                        elif d[0] == "a":
+                            done = await self._handle_frames(d, ws, topic_id, hdr, result)
+                            if done:
+                                break
+                        elif d[0] == "c":
+                            break
+        except (aiohttp.ClientError, asyncio.TimeoutError) as err:
+            raise MalaApiError(f"event socket failed: {err}") from err
+        return result
+
+    async def _handle_frames(self, data, ws, topic_id, hdr, result) -> bool:
+        """Process a SockJS 'a[...]' batch. Returns True when state is captured."""
+        try:
+            frames = json.loads(data[1:])
+        except ValueError:
+            return False
+        for fr in frames:
+            cmd = fr.split("\n", 1)[0]
+            if cmd == "CONNECTED":
+                await ws.send_str(json.dumps([self._stomp(
+                    "SUBSCRIBE", {"destination": f"/topic/{topic_id}", "id": "sub-0"})]))
+                # trigger the server to push the current device state
+                try:
+                    async with self._session.post(
+                        EVENTS_UNPAUSE.format(topic=topic_id), headers=hdr, data=b""
+                    ):
+                        pass
+                except aiohttp.ClientError:
+                    pass
+            elif cmd == "MESSAGE":
+                try:
+                    payload = fr.split("\n\n", 1)[1].rstrip(_NUL)
+                    body = json.loads(payload)
+                except (IndexError, ValueError):
+                    continue
+                for id_obj, arr in body.items():
+                    if isinstance(arr, list):
+                        result[id_obj] = {
+                            it.get("name"): it.get("value")
+                            for it in arr if isinstance(it, dict)
+                        }
+                return True
+        return False
 
     async def async_get_latest_position(
         self, id_obj: int, hours: float = 1

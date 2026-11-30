@@ -15,6 +15,24 @@ CLIENT_SECRET = "3a7847bf-0ab6-4238-a88e-e76cefdf4a7f"
 
 USER_AGENT = "okhttp/4.12.0"
 
+# Live telemetry (battery, charger, temperature) is only available over NAM's
+# STOMP-over-SockJS event server. Flow: register a topic for the account, open a
+# SockJS WebSocket, STOMP SUBSCRIBE to /topic/<topicId>, then "unpause" to make
+# the server push the current device state.
+EVENTS_BASE = "https://nam-events.nam.cz/oni-events-server"
+EVENTS_WS = "wss://nam-events.nam.cz/oni-events-server/events"
+EVENTS_REGISTER = EVENTS_BASE + "/rest/oni-events-server/v1.0/topic/register/idAccountOfOwner/{account}"
+EVENTS_UNPAUSE = EVENTS_BASE + "/rest/oni-events-server/v1.0/topic/unpause/{topic}"
+
+# Device-state field names (from the pushed telemetry message)
+FIELD_BATTERY = "NCLPOWER_BATTCHARGE"
+FIELD_BATTERY_DATE = "NCLPOWER_BATTCHARGE_DATE"
+FIELD_BATTERY_STATE = "NCLPOWER_BATTSTATE"
+FIELD_CHARGER = "NCLPOWER_CHARGER"       # "T" charging, "F" not charging
+FIELD_LOW_POWER = "NCLSTATE_LOWPWR"
+FIELD_TEMPERATURE = "DRIVE_TEMP"
+FIELD_LAST_CONTACT = "LASTTIME"
+
 CONF_SCAN_INTERVAL = "scan_interval"
 DEFAULT_SCAN_INTERVAL = 300  # seconds
 

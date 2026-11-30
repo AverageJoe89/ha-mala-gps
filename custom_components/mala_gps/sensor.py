@@ -9,11 +9,22 @@ from homeassistant.components.sensor import (
     SensorStateClass,
 )
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.const import UnitOfSpeed
+from homeassistant.const import (
+    PERCENTAGE,
+    EntityCategory,
+    UnitOfSpeed,
+    UnitOfTemperature,
+)
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
-from .const import DOMAIN
+from .const import (
+    DOMAIN,
+    FIELD_BATTERY,
+    FIELD_BATTERY_STATE,
+    FIELD_LAST_CONTACT,
+    FIELD_TEMPERATURE,
+)
 from .coordinator import MalaCoordinator
 from .entity import MalaBaseEntity
 
@@ -28,6 +39,10 @@ async def async_setup_entry(
     for id_obj in coordinator.data:
         entities.append(MalaSpeedSensor(coordinator, id_obj))
         entities.append(MalaLastFixSensor(coordinator, id_obj))
+        entities.append(MalaBatterySensor(coordinator, id_obj))
+        entities.append(MalaTemperatureSensor(coordinator, id_obj))
+        entities.append(MalaBatteryStateSensor(coordinator, id_obj))
+        entities.append(MalaLastContactSensor(coordinator, id_obj))
     async_add_entities(entities)
 
 
@@ -70,6 +85,88 @@ class MalaLastFixSensor(MalaBaseEntity, SensorEntity):
     def native_value(self) -> datetime | None:
         pos = self._position
         raw = pos.get("dt") if pos else None
+        if not raw:
+            return None
+        try:
+            return datetime.fromisoformat(raw)
+        except (TypeError, ValueError):
+            return None
+
+
+class MalaBatterySensor(MalaBaseEntity, SensorEntity):
+    """Tracker battery charge level (percent)."""
+
+    _attr_device_class = SensorDeviceClass.BATTERY
+    _attr_state_class = SensorStateClass.MEASUREMENT
+    _attr_native_unit_of_measurement = PERCENTAGE
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+
+    def __init__(self, coordinator: MalaCoordinator, id_obj: int) -> None:
+        super().__init__(coordinator, id_obj)
+        self._attr_unique_id = f"{DOMAIN}_{id_obj}_battery"
+
+    @property
+    def native_value(self) -> int | None:
+        val = self._state.get(FIELD_BATTERY)
+        try:
+            return int(val) if val is not None else None
+        except (TypeError, ValueError):
+            return None
+
+
+class MalaTemperatureSensor(MalaBaseEntity, SensorEntity):
+    """Tracker temperature."""
+
+    _attr_device_class = SensorDeviceClass.TEMPERATURE
+    _attr_state_class = SensorStateClass.MEASUREMENT
+    _attr_native_unit_of_measurement = UnitOfTemperature.CELSIUS
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+
+    def __init__(self, coordinator: MalaCoordinator, id_obj: int) -> None:
+        super().__init__(coordinator, id_obj)
+        self._attr_unique_id = f"{DOMAIN}_{id_obj}_temperature"
+
+    @property
+    def native_value(self) -> float | None:
+        val = self._state.get(FIELD_TEMPERATURE)
+        try:
+            return float(val) if val is not None else None
+        except (TypeError, ValueError):
+            return None
+
+
+class MalaBatteryStateSensor(MalaBaseEntity, SensorEntity):
+    """Reported battery state, e.g. HIGH / MEDIUM / LOW."""
+
+    _attr_translation_key = "battery_state"
+    _attr_icon = "mdi:battery-heart-variant"
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+
+    def __init__(self, coordinator: MalaCoordinator, id_obj: int) -> None:
+        super().__init__(coordinator, id_obj)
+        self._attr_unique_id = f"{DOMAIN}_{id_obj}_battery_state"
+
+    @property
+    def native_value(self) -> str | None:
+        val = self._state.get(FIELD_BATTERY_STATE)
+        return str(val) if val is not None else None
+
+
+class MalaLastContactSensor(MalaBaseEntity, SensorEntity):
+    """Timestamp of the tracker's last contact with the server."""
+
+    _attr_translation_key = "last_contact"
+    _attr_icon = "mdi:access-point-check"
+    _attr_device_class = SensorDeviceClass.TIMESTAMP
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+
+    def __init__(self, coordinator: MalaCoordinator, id_obj: int) -> None:
+        super().__init__(coordinator, id_obj)
+        self._attr_unique_id = f"{DOMAIN}_{id_obj}_last_contact"
+
+    @property
+    def native_value(self) -> datetime | None:
+        raw = self._state.get(FIELD_LAST_CONTACT)
         if not raw:
             return None
         try:

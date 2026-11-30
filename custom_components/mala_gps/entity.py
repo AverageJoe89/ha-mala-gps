@@ -34,6 +34,12 @@ class MalaBaseEntity(CoordinatorEntity[MalaCoordinator]):
         return entry.get("position")
 
     @property
+    def _state(self) -> dict[str, Any]:
+        """Live telemetry field map (battery, charger, temperature, ...)."""
+        entry = self._entry or {}
+        return entry.get("state") or {}
+
+    @property
     def available(self) -> bool:
         return super().available and self._entry is not None
 
