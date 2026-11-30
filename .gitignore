@@ -1,0 +1,16 @@
+# Python
+__pycache__/
+*.py[cod]
+
+# Editors / OS
+.idea/
+.vscode/
+*.iml
+.DS_Store
+Thumbs.db
+
+# Never commit credentials, captured API responses or app binaries
+mala_creds.txt
+*.env
+out/
+*.apk

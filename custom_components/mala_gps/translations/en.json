@@ -1,0 +1,41 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Mala GPS",
+        "description": "Sign in with your Mala GPS account (the same e-mail and password you use in the Mala app). A separate family-sharing sub-account is recommended.",
+        "data": {
+          "email": "E-mail",
+          "password": "Password"
+        }
+      }
+    },
+    "error": {
+      "invalid_auth": "Invalid e-mail or password.",
+      "cannot_connect": "Could not reach the Mala GPS servers."
+    },
+    "abort": {
+      "already_configured": "This account is already set up."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Mala GPS options",
+        "data": {
+          "scan_interval": "Polling interval (seconds)",
+          "history_hours": "Position history window (hours, 1-47)"
+        },
+        "data_description": {
+          "history_hours": "How far back each poll looks for the newest position. If the tracker reports less often than this, the last known position is kept."
+        }
+      }
+    }
+  },
+  "entity": {
+    "sensor": {
+      "speed": { "name": "Speed" },
+      "last_fix": { "name": "Last fix" }
+    }
+  }
+}
