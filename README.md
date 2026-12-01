@@ -10,6 +10,10 @@ system a.s., Czechia). It signs in to NAM's ONI cloud with your Mala account and
 exposes each tracker as a `device_tracker` on the map, plus battery, speed and
 other sensors.
 
+**Requires Home Assistant 2024.11 or newer.**
+
+[![Open your Home Assistant instance and open this repository inside the Home Assistant Community Store.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=AverageJoe89&repository=ha-mala-gps&category=integration)
+
 > ⚠️ **Unofficial.** It uses the same private cloud API as the Mala mobile app.
 > There is no public/supported API, so NAM could change or block it at any time.
 > Use at your own risk, and prefer a dedicated **family-sharing sub-account** for
@@ -18,16 +22,18 @@ other sensors.
 ## What you get
 
 For every tracker on the account:
-- **Device tracker** — latitude/longitude on the HA map, with `speed` and
-  `last_fix` attributes.
-- **Speed** sensor (km/h, assumed — see notes).
-- **Last fix** sensor (timestamp of the most recent position).
-- **Battery** sensor (percent) and **Battery state** (HIGH / MEDIUM / LOW).
-- **Temperature** sensor (°C).
-- **Last contact** sensor (timestamp the tracker last reached the server).
-- **Charging** binary sensor (on while the tracker is on its charger).
-- **Low power** binary sensor (on while the tracker is in power-saving mode —
-  this is a mode, not a low-charge warning; use the Battery percent for that).
+
+| Entity | Type | Unit / values | Notes |
+|---|---|---|---|
+| Location | `device_tracker` | lat/lon on the map | exposes `speed` and `last_fix` attributes |
+| Speed | sensor | km/h *(assumed)* | see [Notes](#notes--limitations) |
+| Last fix | sensor | timestamp | time of the most recent position |
+| Battery | sensor | % | |
+| Battery state | sensor | HIGH / MEDIUM / LOW | |
+| Temperature | sensor | °C | |
+| Last contact | sensor | timestamp | last time the tracker reached the server |
+| Charging | `binary_sensor` | on / off | on while the tracker is on its charger |
+| Low power | `binary_sensor` | on / off | power-saving **mode**, not a low-charge warning — use **Battery %** for that |
 
 ## Logo
 
@@ -37,6 +43,9 @@ shows it automatically; older versions show a placeholder. The Mala logo is a
 trademark of NAM system a.s.
 
 ## Install (HACS, recommended)
+
+Click the badge at the top ("Open this repository inside HACS") to add it in one
+step, then install **Mala GPS** — or do it manually:
 
 1. HACS → ⋮ → *Custom repositories* → add this repo, category **Integration**.
 2. Install **Mala GPS**, then restart Home Assistant.
@@ -84,6 +93,24 @@ Polling faster than the tracker reports will not produce fresher positions.
 - The position endpoint rejects ranges spanning more than two calendar dates;
   the integration queries the configured window in 24-hour pieces (newest
   first) and uses the newest point it finds.
+
+## Troubleshooting
+
+- **Battery, temperature or charging show *unavailable* or look stale.** These
+  come from the tracker's live telemetry socket and are fetched best-effort on
+  each poll. They only change when the tracker itself reports — promptly after a
+  charge-state change, otherwise on its periodic schedule — so they can lag
+  reality and may be briefly missing right after a restart.
+- **The position doesn't move, or updates slowly.** Home Assistant can only be
+  as fresh as the tracker reports. The rate is set by the tracker's profile in
+  the Mala app (battery-saving modes report roughly hourly), not by the polling
+  interval, so polling faster will not help.
+- **Login fails (`Invalid e-mail or password`).** Use the exact e-mail and
+  password from the Mala app. If you'd rather not store your main login, create a
+  **family-sharing sub-account** in the Mala app and use that here.
+- **No devices appear after setup.** Make sure the account actually has a tracker
+  shared with it in the Mala app; the integration only sees trackers that account
+  can view.
 
 ## How it works (for maintainers)
 
