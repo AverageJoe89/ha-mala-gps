@@ -54,26 +54,27 @@ class MalaModeSelect(MalaBaseEntity, SelectEntity):
     _attr_icon = "mdi:map-marker-radius"
     _attr_options = list(MODES)
 
-    # Seconds to keep showing the just-selected mode before trusting telemetry
-    # again. The device acks ~3 s after the POST, but a normal poll is 300 s.
-    _OPTIMISTIC_TTL = 45
+    # A mode change is applied on the tracker's next check-in. When the tracker
+    # is idle that can queue for a while, so we remember the requested mode and
+    # expose it as "pending" until telemetry confirms the tracker adopted it.
+    # The cap just stops a lost command from showing pending forever.
+    _PENDING_MAX = 6 * 3600  # seconds
 
     def __init__(self, coordinator: MalaCoordinator, id_obj: int) -> None:
         super().__init__(coordinator, id_obj)
         self._attr_unique_id = f"{DOMAIN}_{id_obj}_mode"
-        self._optimistic_option: str | None = None
-        self._optimistic_expires = 0.0
+        self._pending_option: str | None = None
+        self._pending_until = 0.0
 
     @property
     def current_option(self) -> str | None:
-        """The tracker's active mode, or None if it is one we don't model.
+        """The mode the tracker is actually in now (None if unmodelled).
 
-        After a selection we show the requested mode optimistically until
-        telemetry catches up (the tracker acks a few seconds later), so the
-        dropdown doesn't snap back to the old mode in the meantime.
+        This is the active mode from telemetry — the ground truth. A change
+        requested from HA that hasn't taken effect yet is surfaced separately
+        through the ``pending_mode`` attribute, not here, so the state always
+        reflects what the tracker is really doing.
         """
-        if self._optimistic_option is not None:
-            return self._optimistic_option
         return self._mode_from_telemetry()
 
     def _mode_from_telemetry(self) -> str | None:
@@ -84,13 +85,27 @@ class MalaModeSelect(MalaBaseEntity, SelectEntity):
             return None
         return MODE_BY_TEMPLATE.get(template_id)
 
+    @property
+    def extra_state_attributes(self) -> dict[str, object]:
+        """Active mode, plus any mode still waiting to take effect.
+
+        ``pending_mode`` is a change requested from HA that the tracker has not
+        adopted yet (it applies on the next check-in, which can lag when the
+        tracker is idle); it clears automatically once telemetry confirms.
+        """
+        return {
+            "active_mode": self._mode_from_telemetry(),
+            "pending_mode": self._pending_option,
+            "pending": self._pending_option is not None,
+        }
+
     @callback
     def _handle_coordinator_update(self) -> None:
-        """Drop the optimistic value once telemetry agrees (or it expires)."""
-        if self._optimistic_option is not None:
-            agreed = self._mode_from_telemetry() == self._optimistic_option
-            if agreed or time.monotonic() >= self._optimistic_expires:
-                self._optimistic_option = None
+        """Clear the pending mode once telemetry shows the tracker adopted it."""
+        if self._pending_option is not None:
+            confirmed = self._mode_from_telemetry() == self._pending_option
+            if confirmed or time.monotonic() >= self._pending_until:
+                self._pending_option = None
         super()._handle_coordinator_update()
 
     async def async_select_option(self, option: str) -> None:
@@ -105,12 +120,16 @@ class MalaModeSelect(MalaBaseEntity, SelectEntity):
             "Mala GPS: requested mode %r for %s (applies on next check-in)",
             option, self._id_obj,
         )
-        # Show the requested mode right away; the tracker acks a few seconds
-        # later. Refresh once after the ack window so telemetry confirms it
-        # (or reverts the display if the device didn't take the command).
-        self._optimistic_option = option
-        self._optimistic_expires = time.monotonic() + self._OPTIMISTIC_TTL
+        # If the tracker is already in this mode nothing is pending; otherwise
+        # mark it pending until telemetry confirms the switch.
+        if option == self._mode_from_telemetry():
+            self._pending_option = None
+        else:
+            self._pending_option = option
+            self._pending_until = time.monotonic() + self._PENDING_MAX
         self.async_write_ha_state()
+        # Re-check soon after the usual ack window so a quick switch clears the
+        # pending flag without waiting for the next regular poll.
         async_call_later(self.hass, 12, self._confirm_mode)
 
     @callback

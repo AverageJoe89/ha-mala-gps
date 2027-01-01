@@ -48,12 +48,14 @@ it reports its position — the same presets the Mala app offers:
   back on by physically placing it on its recharging mat; no command can wake it
   remotely. Select this only if you really mean to.
 
-The select shows your choice immediately and re-checks it against the tracker a
-few seconds later: the tracker applies the change on its **next check-in**
-(typically within a few seconds), and the displayed mode reverts only if the
-command didn't take. Mode names and availability depend on the tracker type
-(these match an animal tracker); geofence/"fence guarding" modes are not
-supported yet.
+The select's state is the mode the tracker is **currently in**. When you pick a
+new mode it is applied on the tracker's **next check-in** — usually within a few
+seconds, but it can queue for a while when the tracker is idle. Until the tracker
+adopts it, the requested mode is shown as the **`pending_mode`** attribute (with
+`pending: true`), while the select's state stays on the real active mode and
+switches over once telemetry confirms. The select also exposes an `active_mode`
+attribute. Mode names and availability depend on the tracker type (these match an
+animal tracker); geofence/"fence guarding" modes are not supported yet.
 
 ## Logo
 
