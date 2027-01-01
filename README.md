@@ -16,8 +16,6 @@ other sensors.
 
 > ⚠️ **Unofficial.** It uses the same private cloud API as the Mala mobile app.
 > There is no public/supported API, so NAM could change or block it at any time.
-> Use at your own risk, and prefer a dedicated **family-sharing sub-account** for
-> Home Assistant rather than your main login.
 
 ## What you get
 
