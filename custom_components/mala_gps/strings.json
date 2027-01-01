@@ -37,7 +37,8 @@
       "speed": { "name": "Speed" },
       "last_fix": { "name": "Last fix" },
       "battery_state": { "name": "Battery state" },
-      "last_contact": { "name": "Last contact" }
+      "last_contact": { "name": "Last contact" },
+      "active_mode": { "name": "Active mode" }
     },
     "binary_sensor": {
       "charging": { "name": "Charging" },

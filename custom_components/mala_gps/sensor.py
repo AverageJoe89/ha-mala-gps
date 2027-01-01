@@ -20,10 +20,13 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .const import (
     DOMAIN,
+    FIELD_ACTIVE_TEMPLATE,
     FIELD_BATTERY,
     FIELD_BATTERY_STATE,
     FIELD_LAST_CONTACT,
     FIELD_TEMPERATURE,
+    MODE_BY_TEMPLATE,
+    MODES,
 )
 from .coordinator import MalaCoordinator
 from .entity import MalaBaseEntity
@@ -36,13 +39,18 @@ async def async_setup_entry(
 ) -> None:
     coordinator: MalaCoordinator = hass.data[DOMAIN][entry.entry_id]
     entities: list[SensorEntity] = []
-    for id_obj in coordinator.data:
+    for id_obj, entry_data in coordinator.data.items():
         entities.append(MalaSpeedSensor(coordinator, id_obj))
         entities.append(MalaLastFixSensor(coordinator, id_obj))
         entities.append(MalaBatterySensor(coordinator, id_obj))
         entities.append(MalaTemperatureSensor(coordinator, id_obj))
         entities.append(MalaBatteryStateSensor(coordinator, id_obj))
         entities.append(MalaLastContactSensor(coordinator, id_obj))
+        # Active-mode readout only where the mode templateIds are known
+        # (captured for animal trackers; same gating as the Mode select).
+        asset = entry_data.get("asset") or {}
+        if (asset.get("profile") or {}).get("type") == "ANIMAL":
+            entities.append(MalaActiveModeSensor(coordinator, id_obj))
     async_add_entities(entities)
 
 
@@ -150,6 +158,33 @@ class MalaBatteryStateSensor(MalaBaseEntity, SensorEntity):
     def native_value(self) -> str | None:
         val = self._state.get(FIELD_BATTERY_STATE)
         return str(val) if val is not None else None
+
+
+class MalaActiveModeSensor(MalaBaseEntity, SensorEntity):
+    """The operating mode the tracker is currently in (from telemetry).
+
+    This is the mode actually applied on the device, independent of any change
+    still pending on the Mode select.
+    """
+
+    _attr_translation_key = "active_mode"
+    _attr_icon = "mdi:map-marker-radius-outline"
+    _attr_device_class = SensorDeviceClass.ENUM
+    _attr_options = list(MODES)
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+
+    def __init__(self, coordinator: MalaCoordinator, id_obj: int) -> None:
+        super().__init__(coordinator, id_obj)
+        self._attr_unique_id = f"{DOMAIN}_{id_obj}_active_mode"
+
+    @property
+    def native_value(self) -> str | None:
+        raw = self._state.get(FIELD_ACTIVE_TEMPLATE)
+        try:
+            template_id = int(raw)
+        except (TypeError, ValueError):
+            return None
+        return MODE_BY_TEMPLATE.get(template_id)
 
 
 class MalaLastContactSensor(MalaBaseEntity, SensorEntity):

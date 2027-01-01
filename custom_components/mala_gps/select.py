@@ -68,13 +68,17 @@ class MalaModeSelect(MalaBaseEntity, SelectEntity):
 
     @property
     def current_option(self) -> str | None:
-        """The mode the tracker is actually in now (None if unmodelled).
+        """The selected mode: a pending choice if one is outstanding, else the
+        mode the tracker is actually in.
 
-        This is the active mode from telemetry — the ground truth. A change
-        requested from HA that hasn't taken effect yet is surfaced separately
-        through the ``pending_mode`` attribute, not here, so the state always
-        reflects what the tracker is really doing.
+        Once you pick a mode the select keeps showing it (even while the change
+        is still queued on an idle tracker). Whether that choice has actually
+        taken effect is exposed via the ``pending`` / ``active_mode``
+        attributes, and the separate diagnostic "Active mode" sensor always
+        shows the real, applied mode.
         """
+        if self._pending_option is not None:
+            return self._pending_option
         return self._mode_from_telemetry()
 
     def _mode_from_telemetry(self) -> str | None:
