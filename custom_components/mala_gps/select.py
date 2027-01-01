@@ -23,7 +23,6 @@ from homeassistant.helpers.event import async_call_later
 
 from .api import MalaApiError
 from .const import (
-    DISPLAY_MODES,
     DOMAIN,
     FIELD_ACTIVE_TEMPLATE,
     MODE_BY_TEMPLATE,
@@ -59,9 +58,10 @@ class MalaModeSelect(MalaBaseEntity, SelectEntity):
 
     _attr_translation_key = "mode"
     _attr_icon = "mdi:map-marker-radius"
-    # Includes Geofence so the tracker's current mode can be shown when it was
-    # set from the Mala app; selecting Geofence here is rejected (see below).
-    _attr_options = DISPLAY_MODES
+    # Only the settable modes appear in the dropdown. Display-only modes such
+    # as Geofence (set from the Mala app) are shown by the Active mode sensor,
+    # not here; while the tracker is in one, this select reads blank.
+    _attr_options = list(MODES)
 
     # A mode change is applied on the tracker's next check-in. When the tracker
     # is idle that can queue for a while, so we remember the requested mode and
@@ -85,10 +85,15 @@ class MalaModeSelect(MalaBaseEntity, SelectEntity):
         taken effect is exposed via the ``pending`` / ``active_mode``
         attributes, and the separate diagnostic "Active mode" sensor always
         shows the real, applied mode.
+
+        A display-only mode such as Geofence (set from the Mala app) is not a
+        settable option, so it isn't reported here — the select reads blank and
+        the Active mode sensor shows it instead.
         """
         if self._pending_option is not None:
             return self._pending_option
-        return self._mode_from_telemetry()
+        mode = self._mode_from_telemetry()
+        return mode if mode in MODES else None
 
     def _mode_from_telemetry(self) -> str | None:
         raw = self._state.get(FIELD_ACTIVE_TEMPLATE)

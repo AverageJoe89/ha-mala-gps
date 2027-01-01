@@ -58,9 +58,10 @@ side. Mode names and availability depend on the tracker type (these match an
 animal tracker).
 
 **Geofence / "fence guarding"** can't be set from Home Assistant — it needs a
-zone binding that isn't supported here, so set it in the Mala app. It is shown
-as a **display-only** mode: if the tracker is in Geofence, both the select and
-the Active mode sensor read `Geofence`; trying to select it from HA is rejected.
+zone binding that isn't supported here, so set it in the Mala app. It is
+**display-only**: while the tracker is in Geofence, the **Active mode** sensor
+reads `Geofence`, while the **Mode** select shows no value (Geofence isn't a
+settable option). Pick any mode in the select to switch the tracker out of it.
 
 > **Tip — show a greyed "(Pending)" label.** The select's state can only be a
 > real mode name, so the "(Pending)" marker lives in an attribute. A Markdown
