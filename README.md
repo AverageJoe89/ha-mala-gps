@@ -34,6 +34,26 @@ For every tracker on the account:
 | Last contact | sensor | timestamp | last time the tracker reached the server |
 | Charging | `binary_sensor` | on / off | on while the tracker is on its charger |
 | Low power | `binary_sensor` | on / off | power-saving **mode**, not a low-charge warning — use **Battery %** for that |
+| Mode | `select` | operating mode | change how often the tracker reports — see below |
+
+## Changing the tracker mode
+
+The **Mode** select changes the tracker's operating mode — effectively how often
+it reports its position — the same presets the Mala app offers:
+
+- **Tracking mode (without trip logging)** — periodic, battery-saving (default).
+- **Tracking mode (trip logging)** — reports more often while moving, logs trips.
+- **Live mode** — ~5-second updates for a short window; heavy on battery.
+- **Power off** — ⚠️ **switches the tracker off completely.** It can only be turned
+  back on by physically placing it on its recharging mat; no command can wake it
+  remotely. Select this only if you really mean to.
+
+The select shows your choice immediately and re-checks it against the tracker a
+few seconds later: the tracker applies the change on its **next check-in**
+(typically within a few seconds), and the displayed mode reverts only if the
+command didn't take. Mode names and availability depend on the tracker type
+(these match an animal tracker); geofence/"fence guarding" modes are not
+supported yet.
 
 ## Logo
 

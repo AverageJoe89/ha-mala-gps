@@ -33,6 +33,46 @@ FIELD_LOW_POWER = "NCLSTATE_LOWPWR"
 FIELD_TEMPERATURE = "DRIVE_TEMP"
 FIELD_LAST_CONTACT = "LASTTIME"
 
+# -- Operating mode / reporting-frequency control ---------------------------
+# Switching the tracker's mode is a single POST to the commands API. The app
+# sends a COMPACT body -- just the target templateId plus date/zone fields --
+# and the server expands it into the full device command. Confirmed by
+# capturing the official app's live POST (see probe/modes/MAP.md):
+#
+#   POST https://www.namsystem.net/rest/commands/v4.0/template
+#   {"idObj":50744,"idTemplate":1039,"activationDate":null,
+#    "expirationDate":null,"idZones":null}
+#
+# Notes from the capture:
+#   * idObj is in the BODY, not a query string (the URL has no query).
+#   * Success is HTTP 200 with an EMPTY body.
+#   * The active templateId is echoed back in live telemetry as
+#     NCLSTATE_LPTEMPID -- verified: it updates immediately after a switch.
+#   * The mode list is fixed per device type in the app (no list endpoint);
+#     these templateIds were captured for an NCL31E-1 / ANIMAL tracker.
+TEMPLATE_URL = BASE_URL + "/rest/commands/v4.0/template"
+
+# The active mode's templateId is reported back in the live telemetry.
+FIELD_ACTIVE_TEMPLATE = "NCLSTATE_LPTEMPID"
+
+MODE_POWER_OFF = "Power off"
+
+# Live mode (templateId 1023) is time-limited: the server runs it temporarily
+# over the device's normal mode for a fixed ~30 min window, then it reverts on
+# its own. The app sends no expiry (the window is server-side), so the command
+# body is identical to every other mode -- see api.async_set_mode.
+
+# Display name -> templateId. Dropdown order follows this mapping.
+MODES: dict[str, int] = {
+    "Tracking mode (without trip logging)": 1039,
+    "Tracking mode (trip logging)": 1021,
+    "Live mode": 1023,
+    "Power off": 1024,
+}
+
+# templateId -> display name, to show the tracker's current mode.
+MODE_BY_TEMPLATE: dict[int, str] = {tid: name for name, tid in MODES.items()}
+
 CONF_SCAN_INTERVAL = "scan_interval"
 DEFAULT_SCAN_INTERVAL = 300  # seconds
 

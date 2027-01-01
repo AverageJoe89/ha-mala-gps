@@ -42,6 +42,9 @@
     "binary_sensor": {
       "charging": { "name": "Charging" },
       "low_power": { "name": "Low power" }
+    },
+    "select": {
+      "mode": { "name": "Mode" }
     }
   }
 }

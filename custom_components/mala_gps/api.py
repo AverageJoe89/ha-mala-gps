@@ -21,6 +21,7 @@ from .const import (
     EVENTS_WS,
     LOCS_URL,
     SUMMARY_URL,
+    TEMPLATE_URL,
     TOKEN_URL,
     USER_AGENT,
 )
@@ -240,6 +241,59 @@ class MalaApiClient:
                         }
                 return True
         return False
+
+    # -- operating mode -----------------------------------------------------
+
+    async def async_set_mode(self, id_obj: int, template_id: int) -> None:
+        """Switch a tracker's operating mode by POSTing a command template.
+
+        Sends the compact body the official app sends (captured verbatim for
+        every mode, Live included):
+            {"idObj", "idTemplate", "activationDate": null,
+             "expirationDate": null, "idZones": null}
+        to POST /rest/commands/v4.0/template; the server expands it into the
+        full device command. Live mode's time window is fixed server-side
+        (~30 min) -- the app sends no expiry, so neither do we. Success is
+        HTTP 200 with an empty body. The tracker applies the change on its next
+        check-in, so the active mode reported in telemetry (NCLSTATE_LPTEMPID,
+        which tracks the active template including 1023 during Live) may lag by
+        a poll or more. Raises MalaApiError on failure.
+        """
+        token = await self._ensure_token()
+        payload: dict[str, Any] = {
+            "idObj": id_obj,
+            "idTemplate": template_id,
+            "activationDate": None,
+            "expirationDate": None,
+            "idZones": None,
+        }
+        headers = {
+            "Authorization": f"Bearer {token}",
+            "Content-Type": "application/json",
+            "Accept": "application/json",
+            "User-Agent": USER_AGENT,
+        }
+        try:
+            async with self._session.post(
+                TEMPLATE_URL, json=payload, headers=headers
+            ) as resp:
+                text = await resp.text()
+                if resp.status == 401:
+                    await self._login()
+                    headers["Authorization"] = f"Bearer {self._access_token}"
+                    async with self._session.post(
+                        TEMPLATE_URL, json=payload, headers=headers
+                    ) as resp2:
+                        text = await resp2.text()
+                        if resp2.status not in (200, 201, 204):
+                            raise MalaApiError(
+                                f"set mode HTTP {resp2.status}: {text[:200]}"
+                            )
+                        return
+                if resp.status not in (200, 201, 204):
+                    raise MalaApiError(f"set mode HTTP {resp.status}: {text[:200]}")
+        except aiohttp.ClientError as err:
+            raise MalaApiError(f"set mode failed: {err}") from err
 
     async def async_get_latest_position(
         self, id_obj: int, hours: float = 1
