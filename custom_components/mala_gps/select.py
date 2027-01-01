@@ -22,7 +22,14 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.event import async_call_later
 
 from .api import MalaApiError
-from .const import DOMAIN, FIELD_ACTIVE_TEMPLATE, MODE_BY_TEMPLATE, MODES
+from .const import (
+    DISPLAY_MODES,
+    DOMAIN,
+    FIELD_ACTIVE_TEMPLATE,
+    MODE_BY_TEMPLATE,
+    MODE_GEOFENCE,
+    MODES,
+)
 from .coordinator import MalaCoordinator
 from .entity import MalaBaseEntity
 
@@ -52,7 +59,9 @@ class MalaModeSelect(MalaBaseEntity, SelectEntity):
 
     _attr_translation_key = "mode"
     _attr_icon = "mdi:map-marker-radius"
-    _attr_options = list(MODES)
+    # Includes Geofence so the tracker's current mode can be shown when it was
+    # set from the Mala app; selecting Geofence here is rejected (see below).
+    _attr_options = DISPLAY_MODES
 
     # A mode change is applied on the tracker's next check-in. When the tracker
     # is idle that can queue for a while, so we remember the requested mode and
@@ -115,6 +124,11 @@ class MalaModeSelect(MalaBaseEntity, SelectEntity):
     async def async_select_option(self, option: str) -> None:
         template_id = MODES.get(option)
         if template_id is None:
+            if option == MODE_GEOFENCE:
+                raise HomeAssistantError(
+                    "Geofence mode can't be set from Home Assistant — "
+                    "change it in the Mala app (it needs a zone binding)."
+                )
             raise ValueError(f"Unknown Mala mode: {option}")
         try:
             await self.coordinator.client.async_set_mode(self._id_obj, template_id)

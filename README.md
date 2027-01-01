@@ -55,7 +55,12 @@ idle. While your pick hasn't taken effect yet, the select exposes `pending: true
 A separate **Active mode** sensor (diagnostic) always shows the mode the tracker
 is *actually* in, so you can see both your selection and the live state side by
 side. Mode names and availability depend on the tracker type (these match an
-animal tracker); geofence/"fence guarding" modes are not supported yet.
+animal tracker).
+
+**Geofence / "fence guarding"** can't be set from Home Assistant — it needs a
+zone binding that isn't supported here, so set it in the Mala app. It is shown
+as a **display-only** mode: if the tracker is in Geofence, both the select and
+the Active mode sensor read `Geofence`; trying to select it from HA is rejected.
 
 > **Tip — show a greyed "(Pending)" label.** The select's state can only be a
 > real mode name, so the "(Pending)" marker lives in an attribute. A Markdown

@@ -19,6 +19,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .const import (
+    DISPLAY_MODES,
     DOMAIN,
     FIELD_ACTIVE_TEMPLATE,
     FIELD_BATTERY,
@@ -26,7 +27,6 @@ from .const import (
     FIELD_LAST_CONTACT,
     FIELD_TEMPERATURE,
     MODE_BY_TEMPLATE,
-    MODES,
 )
 from .coordinator import MalaCoordinator
 from .entity import MalaBaseEntity
@@ -170,7 +170,9 @@ class MalaActiveModeSensor(MalaBaseEntity, SensorEntity):
     _attr_translation_key = "active_mode"
     _attr_icon = "mdi:map-marker-radius-outline"
     _attr_device_class = SensorDeviceClass.ENUM
-    _attr_options = list(MODES)
+    # Includes display-only modes (Geofence) the tracker can report but HA
+    # can't set, so the reading is never "unknown".
+    _attr_options = DISPLAY_MODES
     _attr_entity_category = EntityCategory.DIAGNOSTIC
 
     def __init__(self, coordinator: MalaCoordinator, id_obj: int) -> None:

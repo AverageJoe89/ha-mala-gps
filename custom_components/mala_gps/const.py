@@ -57,6 +57,14 @@ FIELD_ACTIVE_TEMPLATE = "NCLSTATE_LPTEMPID"
 
 MODE_POWER_OFF = "Power off"
 
+# Geofence / "fence guarding" (templateId 1041) cannot be set from HA -- it
+# needs a zone binding that isn't reverse-engineered here. But the tracker can
+# be put into it from the Mala app, so it's listed as a display-only mode: the
+# current-mode readout shows "Geofence" instead of "unknown", and selecting it
+# from HA is rejected.
+MODE_GEOFENCE = "Geofence"
+TEMPLATE_GEOFENCE = 1041
+
 # Live mode (templateId 1023) is time-limited: the server runs it temporarily
 # over the device's normal mode for a fixed ~30 min window, then it reverts on
 # its own. The app sends no expiry (the window is server-side), so the command
@@ -70,8 +78,14 @@ MODES: dict[str, int] = {
     "Power off": 1024,
 }
 
-# templateId -> display name, to show the tracker's current mode.
+# templateId -> display name, to show the tracker's current mode. Includes
+# display-only modes (Geofence) that HA can read but cannot set, so the
+# readout never falls back to "unknown" for a mode set from the Mala app.
 MODE_BY_TEMPLATE: dict[int, str] = {tid: name for name, tid in MODES.items()}
+MODE_BY_TEMPLATE[TEMPLATE_GEOFENCE] = MODE_GEOFENCE
+
+# Every mode name HA may display (settable modes + display-only ones).
+DISPLAY_MODES: list[str] = list(MODES) + [MODE_GEOFENCE]
 
 CONF_SCAN_INTERVAL = "scan_interval"
 DEFAULT_SCAN_INTERVAL = 300  # seconds
